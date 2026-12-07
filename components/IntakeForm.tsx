@@ -28,6 +28,11 @@ import StepIndicator from "./intake/StepIndicator";
 import StepNavigation from "./intake/StepNavigation";
 import { useRouter } from "next/navigation";
 
+declare global {
+  interface Window {
+    dataLayer?: Array<Record<string, unknown>>;
+  }
+}
 
 const stepTitles = [
   "Client",
@@ -138,6 +143,100 @@ export default function IntakeForm() {
   }
 
   
+  async function onSubmit(data: IntakeFormValues) {
+  if (isSubmitting) return;
+
+  if (!turnstileToken) {
+    setSubmitError(
+      "Please complete the security verification before submitting."
+    );
+    return;
+  }
+
+  setIsSubmitting(true);
+  setSubmitError("");
+
+  try {
+    const response = await fetch("/api/intake", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ...data,
+        turnstileToken,
+      }),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(
+        result?.message || "Unable to submit application."
+      );
+    }
+
+    // Google Tag Manager conversion event.
+    // Fire only after the intake API confirms success.
+    window.dataLayer = window.dataLayer || [];
+    window.dataLayer.push({
+      event: "intake_form_success",
+    });
+
+    // Send email notification.
+    // Email failure must not invalidate the successful intake.
+    void emailjs
+      .send(
+        process.env.NEXT_PUBLIC_EMAILJS_SERVICE_ID!,
+        process.env.NEXT_PUBLIC_EMAILJS_TEMPLATE_ID!,
+        {
+          client_name: data.clientName,
+          client_email: data.email,
+          client_phone: data.phone,
+        },
+        {
+          publicKey:
+            process.env.NEXT_PUBLIC_EMAILJS_PUBLIC_KEY!,
+        }
+      )
+      .catch((emailError) => {
+        console.error("Email notification failed:", emailError);
+      });
+
+    reset();
+    setCurrentStep(0);
+    setTurnstileToken("");
+
+    router.push("/intake/success");
+
+  } catch (error) {
+    console.error("Submission error:", error);
+
+    setSubmitError(
+      error instanceof Error
+        ? error.message
+        : "We were unable to submit your application. Please try again."
+    );
+  } finally {
+    setIsSubmitting(false);
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ /* 
  async function onSubmit(data: IntakeFormValues) {
   if (!turnstileToken) {
     setSubmitError(
@@ -216,7 +315,7 @@ export default function IntakeForm() {
 
 
 }
-
+*/
 
 
   return (
